@@ -56,7 +56,6 @@
     }
   },
   "scripts": {
-    "eas-build-post-install": "node scripts/verify-alpha-pinning.cjs --build",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",

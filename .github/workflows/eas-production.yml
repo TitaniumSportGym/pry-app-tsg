@@ -32,8 +32,6 @@ jobs:
         run: npm ci
       - name: Validar perfil production y proyecto EAS
         run: node scripts/eas-production.cjs validate
-      - name: Verificar TLS público y pin SPKI actual de Alpha
-        run: node scripts/verify-alpha-pinning.cjs --check
       - name: Compatibilidad de Expo SDK y dependencias
         run: |
           npx expo install --check
@@ -72,8 +70,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/eas-production.cjs validate
-      - name: Revalidar pin Alpha inmediatamente antes de solicitar el AAB
-        run: node scripts/verify-alpha-pinning.cjs --check
       - name: Revalidar backend y esquema antes de compilar
         run: node scripts/eas-production.cjs backend
       - name: Comprobar acceso mediante GitHub Secret

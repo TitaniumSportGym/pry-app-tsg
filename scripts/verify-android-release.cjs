@@ -10,9 +10,8 @@ const { parseArgs } = require('node:util');
 const { AndroidConfig } = require('expo/config-plugins');
 const { readManifest, verifyPrebuildPermissions, verifyMergedPermissions } = require('./android-permissions.cjs');
 const { verifyOptionalPortraitFeature } = require('./android-features.cjs');
-const { PROFILES, getSettings, configureApp, readConfig } = require('../config/alpha-pinning.cjs');
-const { policiesForAlpha } = require('../plugins/with-network-security.cjs');
-const { certificatePinnerSource } = require('../plugins/alpha-certificate-pinner.cjs');
+const { API_ORIGIN, PROFILES, configureApp } = require('../config/transport-security.cjs');
+const { networkPolicies } = require('../plugins/with-network-security.cjs');
 
 const projectRoot = path.resolve(path.dirname(module.filename), '..');
 const readJson = (file) => JSON.parse(fs.readFileSync(path.join(projectRoot, file), 'utf8'));
@@ -22,12 +21,10 @@ async function verifyAndroidRelease(profileName = 'production', mergedManifestPa
   const eas = readJson('eas.json');
   assert.equal(app.expo.orientation, 'portrait', 'Conservar la orientación vertical de la aplicación.');
   assert.ok(PROFILES.includes(profileName));
-  const settings = readConfig();
   const environment = { ...process.env, CI: '1', EXPO_OFFLINE: '1', EXPO_NO_TELEMETRY: '1', EXPO_NO_DOTENV: '1',
     ...eas.build[profileName].env, EAS_BUILD_PROFILE: profileName };
-  configureApp(app.expo, environment, settings, eas);
-  const active = getSettings(settings);
-  const expectedPolicies = policiesForAlpha(settings);
+  configureApp(app.expo, environment, eas);
+  const expectedPolicies = networkPolicies();
   const plugin = app.expo.plugins.find((entry) => Array.isArray(entry) && entry[0] === 'expo-build-properties');
   assert.equal(plugin?.[1]?.android?.enableMinifyInReleaseBuilds, true);
   assert.equal(plugin?.[1]?.android?.enableShrinkResourcesInReleaseBuilds, true);
@@ -42,7 +39,7 @@ async function verifyAndroidRelease(profileName = 'production', mergedManifestPa
   const arco = eas.build['arco-release'];
   assert.equal(arco.extends, undefined);
   assert.equal(arco.distribution, 'internal');
-  assert.equal(arco.env.EXPO_PUBLIC_API_URL, settings.apiOrigin);
+  assert.equal(arco.env.EXPO_PUBLIC_API_URL, API_ORIGIN);
   assert.equal(arco.env.EXPO_PUBLIC_ARCO_BACKEND_ENABLED, 'true');
   assert.notEqual(arco.environment, 'production');
 
@@ -98,14 +95,10 @@ async function verifyAndroidRelease(profileName = 'production', mergedManifestPa
   for (const variant of ['main', 'debug']) {
     assert.match(policy(variant), /base-config cleartextTrafficPermitted="false"/);
     assert.match(policy(variant), /certificates src="system"/);
-    assert.doesNotMatch(policy(variant), /src="user"|debug-overrides|overridePins|expiration=/);
+    assert.doesNotMatch(policy(variant), /src="user"|debug-overrides|<pin(?:-set|\s)/);
     assert.equal(policy(variant), expectedPolicies[variant], 'El XML generado debe coincidir exactamente con la política revisada.');
   }
   assert.doesNotMatch(policy('main'), /cleartextTrafficPermitted="true"/);
-  for (const variant of ['main', 'debug']) {
-    assert.deepEqual([...policy(variant).matchAll(/<pin digest="SHA-256">(.*?)<\/pin>/g)].map(match => match[1]), active.pins);
-    assert.ok(policy(variant).includes(`<domain includeSubdomains="false">${active.host}</domain>`));
-  }
   assert.deepEqual([...policy('debug').matchAll(/<domain>(.*?)<\/domain>/g)].map(match => match[1]), ['localhost', '127.0.0.1', '10.0.2.2']);
   const prebuildManifestPath = path.join(nativeRoot, 'app', 'src', 'main', 'AndroidManifest.xml');
   const cameraPackagePath = require.resolve('expo-camera/package.json');
@@ -133,13 +126,13 @@ async function verifyAndroidRelease(profileName = 'production', mergedManifestPa
     };
   }
   const mainApplication = fs.readFileSync(path.join(nativeRoot, 'app', 'src', 'main', 'java', ...app.expo.android.package.split('.'), 'MainApplication.kt'), 'utf8');
-  assert.doesNotMatch(mainApplication, /TitaniumPinningLab|setOkHttpClientFactory|sslSocketFactory|hostnameVerifier/);
-  const installation = 'TitaniumCertificatePinning.install(this)';
-  assert.equal(mainApplication.split(installation).length - 1, 1);
-  assert.ok(mainApplication.indexOf(installation) < mainApplication.indexOf('loadReactNative(this)'));
-  const kotlin = fs.readFileSync(path.join(nativeRoot, 'app', 'src', 'main', 'java', ...app.expo.android.package.split('.'), 'TitaniumCertificatePinning.kt'), 'utf8');
-  assert.equal(kotlin, certificatePinnerSource(settings));
-  assert.doesNotMatch(kotlin, /sslSocketFactory|hostnameVerifier|TrustManager|TitaniumPinningLab/);
+  assert.doesNotMatch(mainApplication, /CertificatePinn|setOkHttpClientFactory|sslSocketFactory|hostnameVerifier|TrustManager/);
+  const nativeSources = fs.readdirSync(path.join(nativeRoot, 'app', 'src'), { recursive: true })
+    .filter(file => /\.(?:kt|java|xml)$/.test(file));
+  for (const file of nativeSources) {
+    const content = fs.readFileSync(path.join(nativeRoot, 'app', 'src', file), 'utf8');
+    assert.doesNotMatch(content, /CertificatePinner|TitaniumCertificatePinning|<pin(?:-set|\s)|sha256\//);
+  }
   const debugManifest = fs.readFileSync(path.join(nativeRoot, 'app', 'src', 'debug', 'AndroidManifest.xml'), 'utf8');
   assert.doesNotMatch(debugManifest, /networkSecurityConfig=/);
 
@@ -149,8 +142,7 @@ async function verifyAndroidRelease(profileName = 'production', mergedManifestPa
     reactNative: require('react-native/package.json').version,
     buildProperties: require('expo-build-properties/package.json').version,
     sourceHashes: Object.fromEntries(['app.json', 'app.config.js', 'eas.json', 'package.json', 'package-lock.json',
-      'config/alpha-pinning-public-chain.json', 'config/alpha-pinning.cjs', 'plugins/with-network-security.cjs',
-      'plugins/alpha-certificate-pinner.cjs', 'plugins/with-optional-portrait-hardware.cjs',
+      'config/transport-security.cjs', 'plugins/with-network-security.cjs', 'plugins/with-optional-portrait-hardware.cjs',
       'scripts/verify-android-release.cjs', 'scripts/android-permissions.cjs', 'scripts/android-features.cjs'].map((file) => [
       file, createHash('sha256').update(fs.readFileSync(path.join(projectRoot, file))).digest('hex'),
     ])),
@@ -162,13 +154,8 @@ async function verifyAndroidRelease(profileName = 'production', mergedManifestPa
     releaseCleartextBlocked: true,
     systemCertificateAuthoritiesOnly: true,
     profile: profileName,
-    certificatePinning: Boolean(active),
-    mode: settings.mode,
-    okHttpCertificatePinnerGenerated: true,
-    pinningHostname: active.host,
-    spkiPins: active.pins,
-    operationalBackup: null,
-    nativeRuntimePinningVerified: false,
+    systemTlsConfigurationVerified: true,
+    nativeRuntimeTlsVerified: false,
     ...permissionEvidence,
     cameraDependencyManifest: {
       package: 'expo-camera',

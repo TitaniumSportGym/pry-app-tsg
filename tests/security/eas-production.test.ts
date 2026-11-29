@@ -6,13 +6,19 @@ import app from '../../app.json';
 import manifest from '../../package.json';
 
 const loadCjs = createRequire(__filename);
-const { validateConfig, inspectBuild, verifyBackend } = loadCjs('../../scripts/eas-production.cjs');
+const { validateConfig, inspectBuild, verifyBackend, validateRemoteVersion } = loadCjs('../../scripts/eas-production.cjs');
 const yaml = loadCjs('js-yaml');
 const root = path.resolve(__dirname, '../..');
 const sha = 'a'.repeat(40);
 const good = () => ({ id:'11111111-1111-4111-8111-111111111111', platform:'ANDROID', buildProfile:'production', status:'FINISHED',
   distribution:'STORE', appBuildVersion:'18', gitCommitHash:sha, app:{id:app.expo.extra.eas.projectId,slug:'pry-app-tsg',ownerAccount:{name:'synthetic-owner'}},
   artifacts:{applicationArchiveUrl:'https://artifacts.example.test/application.aab?signature=private-test-value'} });
+
+it('preserves remote version checks after the last Alpha release', () => {
+  expect(validateRemoteVersion({ versionCode: '4' })).toEqual({ currentVersionCode: 4, minimumNextVersionCode: 5 });
+  for (const value of [null, {}, { versionCode: '3' }, { versionCode: '-1' }]) expect(() => validateRemoteVersion(value)).toThrow();
+  expect(() => inspectBuild({ ...good(), appBuildVersion: '4' }, sha)).toThrow('superior a 4');
+});
 
 it('validates the production profile independently of preview and rejects unsafe overrides', () => {
   expect(validateConfig(eas,app.expo,manifest).format).toBe('aab');
