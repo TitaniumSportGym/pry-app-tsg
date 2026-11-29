@@ -64,6 +64,11 @@ de la APK se documentan en [tests/acceptance/README.md](tests/acceptance/README.
 La generación manual de APK Android con EAS Build, sus verificaciones de calidad
 y la configuración de `EXPO_TOKEN` se describen en [docs/eas-preview.md](docs/eas-preview.md).
 
+El transporte vigente usa HTTPS y la validación TLS estándar del sistema, sin
+Certificate Pinning ni capturas SPKI para compilar. La configuración y las
+validaciones se describen en [docs/transport-security.md](docs/transport-security.md).
+Los informes académicos y de validaciones anteriores conservan su contenido histórico.
+
 ## Estructura principal
 
 ```text
