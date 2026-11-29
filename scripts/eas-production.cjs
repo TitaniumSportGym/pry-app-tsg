@@ -3,13 +3,12 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
-const { API_ORIGIN, getSettings } = require('../config/alpha-pinning.cjs');
+const { API_ORIGIN } = require('../config/transport-security.cjs');
 const PROJECT_ID = 'e2d585a9-0d83-4bcb-ac53-d1a240ed6e74';
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
 function validateConfig(eas = read('eas.json'), app = read('app.json').expo, manifest = read('package.json')) {
-  getSettings();
   const build = eas.build?.production;
   assert.equal(app.name, 'Titanium Sport Gym');
   assert.equal(app.android?.package, 'com.titaniumsportgym.app');

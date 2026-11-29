@@ -88,8 +88,9 @@ node scripts/verify-android-release.cjs --profile production --merged-manifest "
 
 Debe finalizar con salida 0 y registrar
 `suppliedMergedManifestPortraitVerified: true`, así como ruta y SHA-256 del XML.
-El script sigue exigiendo la evidencia vigente de pinning conforme a la política
-existente. La procedencia del XML debe corresponder a esa compilación Release;
+La política de transporte vigente usa TLS del sistema y ya no requiere capturas
+de certificados; ver [transporte vigente](transport-security.md).
+La procedencia del XML debe corresponder a esa compilación Release;
 el script comprueba el contenido, no autentica su procedencia.
 
 Para comprobar el **AAB final descargado de esa compilación**, decodificar su
